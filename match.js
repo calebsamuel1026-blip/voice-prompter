@@ -52,4 +52,37 @@ function advance(words, pos, heard, ahead = 14) {
   return best;
 }
 
-if (typeof module !== "undefined") module.exports = { norm, same, advance };
+const COMMON = new Set("the a an and or of to in on for is are was it that this you your i we they he she so but with as at be have has had not".split(" "));
+
+// Look through the WHOLE rest of the script for the phrase just spoken, so the highlight can catch up
+// when it has fallen far behind. Needs several words in order, so one stray match cannot cause a jump.
+// Returns the new pos, or pos if nothing is convincing.
+function catchUp(words, pos, heard) {
+  const tail = heard.filter(Boolean).slice(-7);
+  if (tail.length < 3) return pos;
+  let best = pos, bestScore = 0;
+  // the newest guess is often wrong, so also try ending the phrase one or two words earlier
+  for (let drop = 0; drop <= 2 && tail.length - drop >= 3; drop++) {
+    const said = tail.slice(0, tail.length - drop);
+    for (let end = pos; end < words.length; end++) {
+      if (!same(words[end], said[said.length - 1])) continue;
+      // longest in-order match ending here (small gaps allowed on both sides)
+      let w = end - 1, h = said.length - 2, matched = 1, solid = COMMON.has(words[end]) ? 0 : 1, misses = 0;
+      while (h >= 0 && w >= 0 && misses < 3) {
+        if (same(words[w], said[h])) { matched++; if (!COMMON.has(words[w])) solid++; w--; h--; continue; }
+        misses++;
+        if (w > 0 && same(words[w - 1], said[h])) w--;
+        else if (h > 0 && same(words[w], said[h - 1])) h--;
+        else { w--; h--; }
+      }
+      // 4 words in order, or 3 with at least 2 uncommon ones
+      if (!(solid >= 1 && matched >= 4) && !(matched >= 3 && solid >= 2)) continue;
+      const score = matched * 100 + solid * 10 - drop * 5;
+      if (score > bestScore) { bestScore = score; best = end + 1; }   // ties keep the nearest place
+    }
+    if (bestScore) break;
+  }
+  return best;
+}
+
+if (typeof module !== "undefined") module.exports = { norm, same, advance, catchUp };

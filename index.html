@@ -96,6 +96,7 @@ function start() {
   rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
   // where each recognition result started matching, so a revised guess does not skip ahead twice
   const base = {};
+  let said = [];   // last finished words, so a catch-up phrase can span two results
   rec.onresult = e => {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       if (base[i] === undefined) base[i] = pos;
@@ -104,6 +105,11 @@ function start() {
       let p = base[i];
       for (let k = 1; k <= heard.length; k++) p = advance(words, p, heard.slice(0, k));
       if (p > pos) move(p);
+      // fallen behind? find what was just said anywhere further down and jump there
+      const recent = said.concat(heard).slice(-9);
+      const far = catchUp(words, pos, recent);
+      if (far > pos) move(far);
+      if (e.results[i].isFinal) said = recent;
     }
   };
   rec.onerror = e => {
